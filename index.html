@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>🎅 Carta Mágica de Santa PREMIUM</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            background: linear-gradient(45deg, #0a0a23, #1a0033, #2d1b69); 
+            color: white; 
+            font-family: 'Georgia', serif; 
+            text-align: center; 
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        .section { 
+            position: absolute; top: 50%; left: 50%; 
+            transform: translate(-50%, -50%); 
+            max-width: 500px; padding: 40px; 
+        }
+        .snow { position: fixed; top: 0; left: 0; pointer-events: none; z-index: -1; }
+        input { 
+            padding: 20px; font-size: 20px; border-radius: 15px; 
+            border: 2px solid gold; width: 350px; margin: 15px; 
+            background: rgba(255,255,255,0.1); color: white;
+            font-family: inherit;
+        }
+        input::placeholder { color: #ccc; }
+        button { 
+            background: linear-gradient(45deg, gold, #FFD700); 
+            color: #c41e3a; padding: 20px 40px; font-size: 20px; 
+            border: none; border-radius: 15px; cursor: pointer; 
+            font-weight: bold; font-family: inherit;
+            box-shadow: 0 10px 30px rgba(255,215,0,0.5);
+            transition: all 0.3s;
+        }
+        button:hover { transform: scale(1.05); box-shadow: 0 15px 40px rgba(255,215,0,0.7); }
+        canvas { 
+            border: 4px solid gold; border-radius: 20px; 
+            box-shadow: 0 0 50px gold, inset 0 0 50px rgba(255,255,255,0.1);
+        }
+        .hidden { display: none !important; }
+        #letterText { 
+            background: rgba(0,0,0,0.5); padding: 30px; 
+            border-radius: 20px; text-align: left; margin: 20px auto;
+            max-height: 500px; overflow-y: auto; font-size: 18px; line-height: 1.6;
+            backdrop-filter: blur(10px);
+        }
+        h1 { font-size: 3em; text-shadow: 0 0 20px gold; margin-bottom: 20px; }
+        h2 { font-size: 2em; color: gold; margin-bottom: 20px; }
+    </style>
+</head>
+<body>
+    <!-- NIEVE ANIMADA -->
+    <canvas class="snow" id="snowCanvas"></canvas>
+
+    <!-- PASO 1: CÓDIGO -->
+    <div id="code-section" class="section">
+        <h1>🎅 Carta Mágica de Santa</h1>
+        <p style="font-size: 1.2em; margin-bottom: 30px;">Ingresa tu código secreto</p>
+        <input id="codeInput" placeholder="Ej: ABC123" maxlength="10" />
+        <br><button onclick="verifyCode()">🔓 Verificar Código</button>
+    </div>
+
+    <!-- PASO 2: NOMBRE -->
+    <div id="name-section" class="section hidden">
+        <h2>¡Código Válido! ✨</h2>
+        <p style="font-size: 1.2em;">Escribe tu nombre completo</p>
+        <input id="nameInput" placeholder="Ej: Luis Fernando" />
+        <br><button onclick="generateLetterAndPDF()">🎁 Generar Carta Mágica</button>
+    </div>
+
+    <!-- PASO 3: SANTA PERSONALIZADO -->
+    <div id="image-section" class="section hidden">
+        <h2>Santa prepara tu carta especial...</h2>
+        <canvas id="santaCanvas" width="450" height="650"></canvas>
+        <br><br>
+        <p style="font-size: 1.2em;">¡Tu nombre aparece en la carta mágica! ✨</p>
+    </div>
+
+    <!-- PASO 4: CARTA -->
+    <div id="letter-section" class="section hidden">
+        <h2>📜 Tu Carta Personal de Santa</h2>
+        <div id="letterText"></div>
+        <br>
+        <button id="downloadPDF" class="hidden" onclick="downloadLetterPDF()">
+            ⬇️ Descargar PDF Completo (Imagen + Carta)
+        </button>
+    </div>
+
+    <script>
+        // VARIABLES GLOBALES
+        let validCodes = {}; let lettersData = {}; let currentCode = "";
+        let currentLetter = []; let letterIndex = 0; let userName = "";
+        let santaImage = new Image(); let snowCanvas, snowCtx;
+
+        // CARGA INICIAL
+        window.onload = async () => {
+            // Cargar JSONs
+            try {
+                validCodes = await (await fetch("codes.json")).json();
+                lettersData = await (await fetch("letters.json")).json();
+            } catch(e) { console.error("JSONs no encontrados"); }
+            
+            // Cargar imagen Santa
+            santaImage.src = 'santa_base.png';
+            santaImage.crossOrigin = "anonymous";
+            
+            // Nieve
+            snowCanvas = document.getElementById('snowCanvas');
+            snowCanvas.width = window.innerWidth;
+            snowCanvas.height = window.innerHeight;
+            snowCtx = snowCanvas.getContext('2d');
+            animateSnow();
+        };
+
+        // VERIFICAR CÓDIGO
+        function verifyCode() {
+            const code = document.getElementById("codeInput").value.trim().toUpperCase();
+            if (!code) return alert("❌ Ingresa un código");
+            if (!validCodes[code] || validCodes[code].used) {
+                return alert("❌ Código inválido o ya usado");
+            }
+            
+            currentCode = code;
+            currentLetter = lettersData[code] || [];
+            
+            document.getElementById("code-section").classList.add("hidden");
+            document.getElementById("name-section").classList.remove("hidden");
+        }
+
+        // GENERAR SANTA PERSONALIZADO
+        function generateLetterAndPDF() {
+            userName = document.getElementById("nameInput").value.trim();
+            if (!userName) return alert("❌ Escribe tu nombre");
+            
+            // Marcar código como usado
+            validCodes[currentCode].used = true;
+            
+            document.getElementById("name-section").classList.add("hidden");
+            document.getElementById("image-section").classList.remove("hidden");
+            
+            if (santaImage.complete) createPersonalizedImage();
+            else santaImage.onload = createPersonalizedImage;
+        }
+
+        // CREAR IMAGEN PERSONALIZADA
+        function createPersonalizedImage() {
+            const canvas = document.getElementById("santaCanvas");
+            const ctx = canvas.getContext("2d");
+            
+            // Fondo mágico
+            const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            gradient.addColorStop(0, "#0f0f23"); gradient.addColorStop(1, "#1a0033");
+            ctx.fillStyle = gradient; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Santa
+            ctx.drawImage(santaImage, 15, 15, 420, 580);
+            
+            // ✨ NOMBRE 3D ORO GIGANTE ✨
+            ctx.shadowColor = "#FFD700"; ctx.shadowBlur = 25;
+            ctx.strokeStyle = "#B8860B"; ctx.lineWidth = 6;
+            ctx.font = "bold 48px Georgia, serif";
+            ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            
+            // Borde
+            ctx.strokeText(userName.toUpperCase(), 225, 150);
+            ctx.shadowBlur = 0;
+            // Relleno
+            ctx.fillStyle = "#FFD700"; ctx.fillText(userName.toUpperCase(), 225, 150);
+            
+            // Brillo extra
+            ctx.shadowColor = "#FFFF00"; ctx.shadowBlur = 30;
+            ctx.fillStyle = "rgba(255,255,0,0.4)";
+            ctx.fillText(userName.toUpperCase(), 225, 150);
+            
+            // Código abajo
+            ctx.shadowBlur = 0; ctx.font = "bold 32px Courier";
+            ctx.fillStyle = "#FFFFFF"; ctx.strokeStyle = "#666"; ctx.lineWidth = 4;
+            ctx.strokeText(currentCode, 225, 220);
+            ctx.fillText(currentCode, 225, 220);
+            
+            // Auto siguiente
+            setTimeout(() => {
+                document.getElementById("image-section").classList.add("hidden");
+                document.getElementById("letter-section").classList.remove("hidden");
+                document.getElementById("downloadPDF").classList.remove("hidden");
+                letterIndex = 0; nextSentence();
+            }, 4000);
+        }
+
+        // SIGUIENTE FRASE
+        function nextSentence() {
+            if (letterIndex >= currentLetter.length) return;
+            document.getElementById("letterText").innerHTML += 
+                `<p style="margin-bottom: 20px;">${currentLetter[letterIndex]}</p>`;
+            letterIndex++;
+        }
+
+        // DESCARGAR PDF
+        function downloadLetterPDF() {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF({ unit: "pt", format: [450, 850] });
+            
+            // Imagen personalizada
+            const canvas = document.getElementById("santaCanvas");
+            const imgData = canvas.toDataURL('image/png');
+            doc.addImage(imgData, 'PNG', 20, 30, 410, 600);
+            
+            // Carta abajo
+            doc.setFont("helvetica", "bold"); doc.setFontSize(24);
+            doc.text(`Querido ${userName},`, 60, 650);
+            doc.setFont("helvetica", "normal"); doc.setFontSize(16);
+            const fullText = currentLetter.join("\n\n");
+            const lines = doc.splitTextToSize(fullText, 390);
+            doc.text(lines, 60, 690);
+            
+            doc.save(`Carta_Santa_${userName}_${currentCode}.pdf`);
+        }
+
+        // NIEVE ANIMADA
+        function animateSnow() {
+            snowCtx.clearRect(0, 0, snowCanvas.width, snowCanvas.height);
+            snowCtx.fillStyle = "rgba(255,255,255,0.8)";
+            for(let i = 0; i < 100; i++) {
+                let x = Math.random() * snowCanvas.width;
+                let y = Math.random() * snowCanvas.height;
+                snowCtx.beginPath();
+                snowCtx.arc(x, y, Math.random() * 3, 0, Math.PI * 2);
+                snowCtx.fill();
+            }
+            requestAnimationFrame(animateSnow);
+        }
+    </script>
+</body>
+</html>
